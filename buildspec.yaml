@@ -25,10 +25,11 @@ phases:
       # ========================
       - echo "Logging in to Amazon ECR..."
       - aws --version
-      
-      # Need REPOSITORY_URI = ECR Name , ECR Login check Region Also
+
       - REPOSITORY_URI=372499317319.dkr.ecr.ap-south-1.amazonaws.com/ronco-web-registry
-      - aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin $REPOSITORY_URI
+
+      - aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 372499317319.dkr.ecr.ap-south-1.amazonaws.com
+
       - IMAGE_TAG=build-$(echo $CODEBUILD_BUILD_ID | awk -F":" '{print $2}')
 
   build:
@@ -66,9 +67,8 @@ phases:
       # ECS DEPLOY FILE
       # ========================
       - echo "Creating imagedefinitions.json..."
-      
-      # Need Docker Container Name = ronco-web-registry
-      - DOCKER_CONTAINER_NAME=javatechie-registry
+
+      - DOCKER_CONTAINER_NAME=ronco-web-registry
 
       - printf '[{"name":"%s","imageUri":"%s"}]' $DOCKER_CONTAINER_NAME $REPOSITORY_URI:$IMAGE_TAG > imagedefinitions.json
 
