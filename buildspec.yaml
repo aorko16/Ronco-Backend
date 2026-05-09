@@ -1,0 +1,79 @@
+version: 0.2
+
+phases:
+
+  install:
+    runtime-versions:
+      docker: 20
+
+  pre_build:
+    commands:
+
+      # ========================
+      # GITLEAKS INSTALL + SCAN
+      # ========================
+      - echo "Installing Gitleaks..."
+      - wget https://github.com/gitleaks/gitleaks/releases/download/v8.18.2/gitleaks_8.18.2_linux_x64.tar.gz
+      - tar -xzf gitleaks_8.18.2_linux_x64.tar.gz
+      - chmod +x gitleaks
+
+      - echo "Running Gitleaks Scan..."
+      - ./gitleaks detect --source . --verbose
+
+      # ========================
+      # ECR LOGIN
+      # ========================
+      - echo "Logging in to Amazon ECR..."
+      - aws --version
+      
+      # Need REPOSITORY_URI = ECR Name , ECR Login check Region Also
+      - REPOSITORY_URI=372499317319.dkr.ecr.ap-south-1.amazonaws.com/ronco-web-registry
+      - aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin $REPOSITORY_URI
+      - IMAGE_TAG=build-$(echo $CODEBUILD_BUILD_ID | awk -F":" '{print $2}')
+
+  build:
+    commands:
+
+      # ========================
+      # DOCKER BUILD
+      # ========================
+      - echo "Building Docker Image..."
+      - docker build -t $REPOSITORY_URI:latest .
+      - docker tag $REPOSITORY_URI:latest $REPOSITORY_URI:$IMAGE_TAG
+
+      # ========================
+      # TRIVY INSTALL + SCAN
+      # ========================
+      - echo "Installing Trivy..."
+      - wget https://github.com/aquasecurity/trivy/releases/latest/download/trivy_0.50.1_Linux-64bit.tar.gz
+      - tar -xzf trivy_0.50.1_Linux-64bit.tar.gz
+      - chmod +x trivy
+
+      - echo "Running Trivy Scan..."
+      - ./trivy image --severity HIGH,CRITICAL --exit-code 1 $REPOSITORY_URI:latest
+
+  post_build:
+    commands:
+
+      # ========================
+      # PUSH IMAGE TO ECR
+      # ========================
+      - echo "Pushing Docker Images..."
+      - docker push $REPOSITORY_URI:latest
+      - docker push $REPOSITORY_URI:$IMAGE_TAG
+
+      # ========================
+      # ECS DEPLOY FILE
+      # ========================
+      - echo "Creating imagedefinitions.json..."
+      
+      # Need Docker Container Name = ronco-web-registry
+      - DOCKER_CONTAINER_NAME=javatechie-registry
+
+      - printf '[{"name":"%s","imageUri":"%s"}]' $DOCKER_CONTAINER_NAME $REPOSITORY_URI:$IMAGE_TAG > imagedefinitions.json
+
+      - cat imagedefinitions.json
+
+artifacts:
+  files:
+    - imagedefinitions.json
